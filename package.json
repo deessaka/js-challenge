@@ -113,7 +113,7 @@
     "@types/marked": "^5.0.2",
     "@types/react-query": "^1.2.9",
     "@vinejs/vine": "^4.4.0",
-    "axios": "^1.13.5",
+    "axios": "^1.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
