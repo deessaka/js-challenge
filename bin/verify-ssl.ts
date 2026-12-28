@@ -4,30 +4,34 @@ const { Client } = pkg
 
 import env from '#start/env'
 
+const redactPassword = (value: string) => value.replace(/:\/\/([^:/@]+):([^@]+)@/, '://$1:****@')
+
 async function verifyDatabaseConnection() {
   try {
+    const databaseUrl = env.get('DATABASE_URL')
     console.log('🔍 Informations de connexion :')
-    console.log('Host:', env.get('DB_HOST'))
-    console.log('Port:', env.get('DB_PORT'))
-    console.log('Database:', env.get('DB_DATABASE'))
-    console.log('User:', env.get('DB_USER'))
 
-    const connectionString = `postgres://${env.get('DB_USER')}:${env.get('DB_PASSWORD')}@${env.get('DB_HOST')}:${env.get('DB_PORT')}/${env.get('DB_DATABASE')}`
+    if (databaseUrl) {
+      console.log('URL:', redactPassword(databaseUrl))
+    } else {
+      console.log('Host:', env.get('DB_HOST'))
+      console.log('Port:', env.get('DB_PORT'))
+      console.log('Database:', env.get('DB_DATABASE'))
+      console.log('User:', env.get('DB_USER'))
 
-    // Utiliser une méthode de remplacement sécurisée
-    const safeConnectionString = connectionString.replace(
-      env.get('DB_PASSWORD') || '',
-      '****'
-    )
-    console.log('🔐 Chaîne de connexion:', safeConnectionString)
+      const connectionString = `postgres://${env.get('DB_USER')}:${env.get('DB_PASSWORD')}@${env.get('DB_HOST')}:${env.get('DB_PORT')}/${env.get('DB_DATABASE')}`
+      console.log('🔐 Chaîne de connexion:', redactPassword(connectionString))
+    }
 
-    const client = new Client({
-      host: env.get('DB_HOST'),
-      port: env.get('DB_PORT'),
-      user: env.get('DB_USER'),
-      password: env.get('DB_PASSWORD'),
-      database: env.get('DB_DATABASE')
-    })
+    const client = databaseUrl
+      ? new Client({ connectionString: databaseUrl })
+      : new Client({
+          host: env.get('DB_HOST'),
+          port: env.get('DB_PORT'),
+          user: env.get('DB_USER'),
+          password: env.get('DB_PASSWORD'),
+          database: env.get('DB_DATABASE'),
+        })
 
     console.log('🔐 Tentative de connexion à la base de données...')
 

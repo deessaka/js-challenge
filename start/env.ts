@@ -33,11 +33,17 @@ export default await Env.create(new URL('../', import.meta.url), {
   | Variables for configuring database connection
   |----------------------------------------------------------
   */
-  DB_HOST: Env.schema.string({ format: 'host' }),
-  DB_PORT: Env.schema.number(),
-  DB_USER: Env.schema.string(),
+  // Prisma-style URLs. DATABASE_URL is the pooled URL used by the app; the
+  // direct URL for migrations is taken from DIRECT_URL or derived from
+  // pooled.db.prisma.io when omitted.
+  DATABASE_URL: Env.schema.string.optional(),
+  DIRECT_URL: Env.schema.string.optional(),
+  // Legacy/local split variables, used when DATABASE_URL is not set.
+  DB_HOST: Env.schema.string.optional({ format: 'host' }),
+  DB_PORT: Env.schema.number.optional(),
+  DB_USER: Env.schema.string.optional(),
   DB_PASSWORD: Env.schema.string.optional(),
-  DB_DATABASE: Env.schema.string(),
+  DB_DATABASE: Env.schema.string.optional(),
   DB_POOL_MIN: Env.schema.number.optional(),
   DB_POOL_MAX: Env.schema.number.optional(),
 

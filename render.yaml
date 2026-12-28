@@ -5,9 +5,11 @@ services:
     runtime: node
     # Adonis validates its environment during the build; these placeholders are build-only and are never used at runtime.
     buildCommand: APP_KEY="32chars_dummy_key_for_build_1" GITHUB_CLIENT_ID="dummy" GITHUB_CLIENT_SECRET="dummy" REDIS_HOST="localhost" REDIS_PORT="6379" npm ci --include=dev && npm run build && npx vite build
-    # Render Free does not provide preDeployCommand. Migrations are idempotent and run before the server.
-    # Run the seed manually once from the Render Shell: cd build && node bin/console.js db:seed
-    startCommand: cd build && node bin/console.js migration:run --force && node bin/console.js db:seed --files database/seeders/exercice_seeder.js && exec node bin/server.js && exec node bin/server.js
+    # Render Free does not provide Shell or preDeployCommand. The bootstrap
+    # script runs migrations and the exercise seed only on the first boot, then
+    # records a marker in the database so later boots skip both and start the
+    # server directly (see docs/deploy_to_render.md).
+    startCommand: cd build && node bin/bootstrap.js && exec node bin/server.js
     healthCheckPath: /health
     envVars:
       - key: TZ
@@ -31,20 +33,19 @@ services:
       # Conservative default for the 512 MB free instance; raise only after load testing.
       - key: CODE_EXECUTION_CONCURRENCY
         value: 2
-      # Database configuration
-      # These values are managed in Render and point to the Neon project.
-      # Keep them out of Blueprint database bindings so Render cannot restore the
+      # Database configuration (Prisma Postgres)
+      # Single pooled connection URL from Prisma Console:
+      # postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode=require
+      # The direct URL (db.prisma.io) for migrations is derived automatically.
+      # Keep it out of Blueprint database bindings so Render cannot restore a
       # suspended Render Postgres instance on a future sync.
-      - key: DB_HOST
+      - key: DATABASE_URL
         sync: false
-      - key: DB_PORT
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASSWORD
-        sync: false
-      - key: DB_DATABASE
-        sync: false
+      # Release idle connections and bound waits with plan-based/serverless DBs.
+      - key: DB_POOL_MIN
+        value: 0
+      - key: DB_POOL_MAX
+        value: 5
       # GitHub OAuth
       - key: GITHUB_CLIENT_ID
         sync: false

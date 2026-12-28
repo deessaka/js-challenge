@@ -2,6 +2,8 @@
 
 Ce guide détaille les étapes et les solutions pour déployer une application AdonisJS avec Inertia sur la plateforme Render.
 
+La base de production cible est Prisma Postgres. Pour le basculement depuis Neon et le transfert des données, voir [Migrer la base vers Prisma Postgres](./migrate_to_prisma_postgres.md).
+
 ## Prérequis
 
 - Une application AdonisJS avec Inertia
@@ -20,9 +22,10 @@ services:
     name: codojo
     runtime: node
     buildCommand: npm ci --include=dev && npm run build && npx vite build
-    # Render Free: pas de preDeployCommand. Les migrations idempotentes tournent au démarrage.
-    # Seed manuel initial depuis le Shell Render : cd build && node bin/console.js db:seed
-    startCommand: cd build && node bin/console.js migration:run --force && exec node bin/server.js
+    # Render Free : ni Shell ni preDeployCommand. Le bootstrap exécute les
+    # migrations et le seed uniquement au premier démarrage, puis pose un
+    # marqueur en base pour les ignorer aux démarrages suivants.
+    startCommand: cd build && node bin/bootstrap.js && exec node bin/server.js
     healthCheckPath: /health
     envVars:
       - key: TZ
@@ -44,16 +47,13 @@ services:
       # Variables sensibles synchronisées depuis le dashboard Render
       - key: APP_KEY
         sync: false
-      - key: DB_HOST
+      # Prisma Postgres : URL poolée complète (l’URL directe est dérivée)
+      - key: DATABASE_URL
         sync: false
-      - key: DB_PORT
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASSWORD
-        sync: false
-      - key: DB_DATABASE
-        sync: false
+      - key: DB_POOL_MIN
+        value: 0
+      - key: DB_POOL_MAX
+        value: 5
       - key: GITHUB_CLIENT_ID
         sync: false
       - key: GITHUB_CLIENT_SECRET
@@ -96,7 +96,7 @@ Le déploiement de production est déclenché uniquement après un push validé 
 
 Le Web Service Free est adapté à un pilote ou à une staging publique, mais il peut se mettre en veille après une période d’inactivité et le premier accès peut donc être plus lent. Le quota d’heures gratuites doit également être surveillé. Il ne faut pas le présenter comme une disponibilité de production garantie.
 
-Le contournement utilisé ici est volontairement simple : les migrations Lucid sont idempotentes et sont vérifiées au démarrage avant le serveur. Le seed reste manuel et unique. Lorsque Codojo aura une audience stable, passer à une instance payante permettra d’utiliser `preDeployCommand` et d’éviter cette étape au démarrage.
+Render Free ne fournit ni Shell ni `preDeployCommand`. Au premier démarrage, `bin/bootstrap.js` lance donc les migrations et le seed des exercices sur la connexion directe (`--connection=postgres_migrations`), puis enregistre un marqueur dans la table `app_bootstrap_state`. Les démarrages suivants lisent ce marqueur et démarrent directement le serveur, sans relancer migrations ni seed. Le seed des exercices est également idempotent, ce qui couvre un redémarrage interrompu pendant l’initialisation. Les migrations suivantes peuvent être appliquées depuis un poste local avec la chaîne directe (`DATABASE_URL`/`DIRECT_URL`), sans dépendre du Shell Render.
 
 ## Variables runtime obligatoires
 
@@ -108,12 +108,12 @@ GITHUB_CLIENT_ID=<secret OAuth GitHub>
 GITHUB_CLIENT_SECRET=<secret OAuth GitHub>
 REDIS_HOST=<host interne du service Redis>
 REDIS_PORT=<port interne du service Redis>
-DB_HOST=<host PostgreSQL>
-DB_PORT=<port PostgreSQL>
-DB_USER=<utilisateur PostgreSQL>
-DB_PASSWORD=<mot de passe PostgreSQL>
-DB_DATABASE=<nom de la base>
+DATABASE_URL=postgres://USER:PASSWORD@pooled.db.prisma.io:5432/postgres?sslmode=require
 ```
+
+`DATABASE_URL` est l’URL poolée fournie par Prisma Console. Pour les migrations et commandes d’administration, l’application utilise `DIRECT_URL` si elle est définie ; sinon elle dérive automatiquement l’URL directe `db.prisma.io` à partir de `DATABASE_URL` quand l’hôte est `pooled.db.prisma.io`.
+
+En local et en CI, les variables séparées `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` et `DB_DATABASE` restent supportées quand `DATABASE_URL` n’est pas définie. `DB_POOL_MIN` vaut `0` par défaut et `DB_POOL_MAX` vaut `10` (`5` sur Render Free).
 
 Les valeurs factices injectées dans `buildCommand` servent uniquement à permettre la compilation de `node ace build` et de Vite. Elles ne remplacent jamais les variables runtime. Si Render affiche `EnvValidationException` après un build réussi, ouvrir le service Web, vérifier ces noms exactement et sauvegarder les secrets manquants avant de relancer le déploiement.
 
@@ -203,25 +203,27 @@ PUBLIC_APP_URL=https://codojo.ekodevs.com
 SESSION_DRIVER=cookie
 ```
 
-### Process de Build
+### Process de Build et de démarrage
 
-Le process de build sur Render Free suit ces étapes :
+Le process sur Render Free suit ces étapes :
 
 1. Installation des dépendances (incluant dev) : `npm ci --include=dev`
 2. Build de l'application AdonisJS : `npm run build`
 3. Build des assets Vite : `npx vite build`
-4. Au démarrage, exécution des migrations idempotentes : `cd build && node bin/console.js migration:run --force`
-5. Démarrage du serveur compilé depuis `build/` avec `exec node bin/server.js`
+4. Bootstrap puis démarrage du serveur compilé depuis `build/` : `cd build && node bin/bootstrap.js && exec node bin/server.js`
 
-Le Free Tier ne fournit pas `preDeployCommand`. Le seed ne doit pas être placé dans `startCommand`, car Render peut redémarrer le service plusieurs fois. Exécute-le une seule fois depuis le Shell Render :
+Au tout premier démarrage sur une base vide, `bin/bootstrap.js` exécute :
 
 ```bash
-cd build && node bin/console.js db:seed
+node bin/console.js migration:run --force --connection=postgres_migrations
+node bin/console.js db:seed --files database/seeders/exercice_seeder.js --connection=postgres_migrations
 ```
 
-Avec `NODE_ENV=production`, le seeder du compte utilisateur de test est automatiquement ignoré : cette commande ne crée donc pas `ekodev_user` en production. Vérifier que `NODE_ENV` est bien défini sur `production` dans les variables d’environnement Render.
+Une fois ces deux commandes réussies, le script insère le marqueur `initial` dans `app_bootstrap_state`. Aux démarrages suivants, il constate la présence du marqueur et ne relance ni migration ni seed. Aucun Shell Render n’est requis : tout se passe dans `startCommand`.
 
-Le démarrage peut être plus lent après une mise en veille, puisque la migration est vérifiée à chaque réveil. Cette stratégie convient à un pilote étudiant à faible trafic ; une instance payante pourra ensuite déplacer la migration dans `preDeployCommand`.
+Avec `NODE_ENV=production`, le seeder du compte utilisateur de test est automatiquement ignoré : le bootstrap ne crée donc pas `ekodev_user` en production. Vérifier que `NODE_ENV` est bien défini sur `production` dans les variables d’environnement Render.
+
+Rappel : exécuter les migrations et les seeds sur la connexion `postgres_migrations` (hôte direct `db.prisma.io`), jamais sur la connexion poolée `postgres`. Le pooler en mode transaction ne conserve pas les verrous de session nécessaires aux migrations.
 
 ### Health Check
 
