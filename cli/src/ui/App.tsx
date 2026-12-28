@@ -9,7 +9,7 @@ import { ConfigStore } from '../config_store.js'
 import { openBrowser } from '../browser.js'
 import { DEFAULT_PRODUCTION_API_URL, type EnvironmentName } from '../environment.js'
 import { EditorPersistence } from '../editor_persistence.js'
-import type { Challenge, Submission, User } from '../types.js'
+import type { Challenge, ProgressSummary, Submission, User } from '../types.js'
 import { Header } from './Header.js'
 import { ChallengeList } from './ChallengeList.js'
 import { ChallengeDetails } from './ChallengeDetails.js'
@@ -61,6 +61,7 @@ export const App: React.FC<AppProps> = ({
 
   const [user, setUser] = useState<User | null>(null)
   const [challenges, setChallenges] = useState<Challenge[]>([])
+  const [progressSummary, setProgressSummary] = useState<ProgressSummary | null>(null)
   const [terminalState, setTerminalState] = useState(() => createTerminalViewState())
 
   const [isAuthenticating, setIsAuthenticating] = useState(false)
@@ -110,8 +111,12 @@ export const App: React.FC<AppProps> = ({
       const me = await client.getMe()
       setUser(me)
 
-      const res = await client.listAllChallenges()
+      const [res, progress] = await Promise.all([
+        client.listAllChallenges(),
+        client.getProgress().catch(() => null),
+      ])
       replaceChallenges(res.data)
+      setProgressSummary(progress)
       setIsAuthenticating(false)
     } catch (err) {
       setIsAuthenticating(true)
@@ -323,10 +328,14 @@ export const App: React.FC<AppProps> = ({
         setSubmission(sub)
 
         if (sub.accepted) {
-          const me = await api.getMe()
-          setUser(me)
-          const res = await api.listAllChallenges()
-          replaceChallenges(res.data)
+          const [me, res, progress] = await Promise.all([
+            api.getMe().catch(() => null),
+            api.listAllChallenges().catch(() => null),
+            api.getProgress().catch(() => null),
+          ])
+          if (me) setUser(me)
+          if (res) replaceChallenges(res.data)
+          if (progress) setProgressSummary(progress)
         }
       } catch (err) {
         setTestError(err instanceof Error ? err.message : String(err))
@@ -377,6 +386,7 @@ export const App: React.FC<AppProps> = ({
       <Header
         user={user}
         challenges={challenges}
+        progress={progressSummary}
         activeView={terminalState.activeView}
         environment={environment}
         updateInfo={updateInfo}

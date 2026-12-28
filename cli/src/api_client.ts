@@ -1,4 +1,10 @@
-import type { ApiUser, Challenge, ChallengeListResponse, Submission } from './types.js'
+import type {
+  ApiUser,
+  Challenge,
+  ChallengeListResponse,
+  ProgressSummary,
+  Submission,
+} from './types.js'
 
 export class ApiError extends Error {
   constructor(
@@ -88,6 +94,12 @@ export class ApiClient {
     return this.request<ApiEnvelope<Challenge>>(
       `/api/v1/challenges/${encodeURIComponent(slug)}`
     ).then((response) => response.data)
+  }
+
+  async getProgress(): Promise<ProgressSummary> {
+    return this.request<ApiEnvelope<ProgressSummary>>('/api/v1/progress').then(
+      (response) => response.data
+    )
   }
 
   async getNextChallenge(): Promise<Challenge | null> {

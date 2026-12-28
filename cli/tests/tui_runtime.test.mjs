@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import React from 'react'
 import { render, renderToString, Text, useInput } from 'ink'
 
 import { createTuiRenderOptions, runTui } from '../dist/tui_runtime.js'
+import { App } from '../dist/ui/App.js'
 import { ChallengeDetails } from '../dist/ui/ChallengeDetails.js'
 import { ChallengeList } from '../dist/ui/ChallengeList.js'
 import { CodeEditorView } from '../dist/ui/CodeEditorView.js'
@@ -385,6 +390,181 @@ test('the header and login view expose profile labels without hosts', () => {
   assert.doesNotMatch(header, /localhost|codojo\.ekodevs\.com/)
   assert.match(login, /Environnement : production/)
   assert.doesNotMatch(login, /localhost|codojo\.ekodevs\.com/)
+})
+
+test('the header renders server progress points and streak with a catalog fallback', () => {
+  const user = { id: 'u1', username: 'ada' }
+  const withProgress = renderToString(
+    React.createElement(Header, {
+      user,
+      challenges: [exercise],
+      progress: {
+        total: 4,
+        completed: 3,
+        unlocked: 4,
+        inProgress: 1,
+        points: 42,
+        currentStreak: 7,
+      },
+      activeView: 'catalog',
+      environment: 'production',
+    }),
+    { columns: 120 }
+  )
+  const fallback = renderToString(
+    React.createElement(Header, {
+      user,
+      challenges: [{ ...exercise, isCompleted: true }],
+      activeView: 'catalog',
+      environment: 'production',
+    }),
+    { columns: 120 }
+  )
+
+  assert.match(withProgress, /42 pts/)
+  assert.match(withProgress, /Série : 7 j/)
+  assert.match(withProgress, /3\/4/)
+  assert.match(fallback, /10 pts/)
+  assert.doesNotMatch(fallback, /Série/)
+  assert.match(fallback, /1\/1/)
+})
+
+test('an accepted official submission refreshes server progress in the header', async () => {
+  let submitted = false
+  const progressCalls = []
+  const challenge = {
+    ...exercise,
+    starterCode: 'return 1',
+    difficultyLabel: 'easy',
+    progressStatus: 'available',
+  }
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1')
+    const json = (status, payload) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(payload))
+    }
+    if (url.pathname === '/api/v1/me') {
+      return json(200, {
+        data: {
+          id: 'u1',
+          username: 'ada',
+          email: 'ada@example.test',
+          avatar: null,
+          role: 'user',
+          status: 'active',
+          emailVerifiedAt: null,
+        },
+      })
+    }
+    if (url.pathname === '/api/v1/challenges') {
+      return json(200, {
+        data: [{ ...challenge, isCompleted: submitted }],
+        meta: { total: 1, perPage: 50, currentPage: 1, lastPage: 1 },
+      })
+    }
+    if (url.pathname === '/api/v1/challenges/hello-world') {
+      return json(200, { data: { ...challenge, description: 'Retourner 1.' } })
+    }
+    if (url.pathname === '/api/v1/progress') {
+      progressCalls.push(submitted)
+      return json(200, {
+        data: {
+          total: 1,
+          completed: submitted ? 1 : 0,
+          unlocked: 1,
+          inProgress: submitted ? 0 : 1,
+          points: submitted ? 10 : 0,
+          currentStreak: submitted ? 1 : 0,
+        },
+      })
+    }
+    if (url.pathname === '/api/v1/submissions' && request.method === 'POST') {
+      for await (const _chunk of request) {
+        // Drain the request body before replying.
+      }
+      submitted = true
+      return json(201, {
+        data: {
+          id: 'sub-1',
+          challengeId: 'exercise-1',
+          status: 'passed',
+          accepted: true,
+          results: [{ description: 'Retourne 1', passed: true }],
+          consoleLogs: [],
+          language: 'javascript',
+          client: 'terminal',
+          clientVersion: 'test',
+          startedAt: '2026-01-01T00:00:00.000Z',
+          completedAt: '2026-01-01T00:00:00.100Z',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      })
+    }
+    return json(404, { error: 'Introuvable.' })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const tempHome = await mkdtemp(join(tmpdir(), 'codojo-app-progress-'))
+  const previousConfigHome = process.env.XDG_CONFIG_HOME
+  const previousStateHome = process.env.XDG_STATE_HOME
+  process.env.XDG_CONFIG_HOME = join(tempHome, 'config')
+  process.env.XDG_STATE_HOME = join(tempHome, 'state')
+  await mkdir(join(tempHome, 'config', 'codojo', 'profiles'), { recursive: true })
+  await writeFile(
+    join(tempHome, 'config', 'codojo', 'profiles', 'development.json'),
+    JSON.stringify({ apiBaseUrl: baseUrl, token: 'test-token' }),
+    { mode: 0o600 }
+  )
+
+  const terminal = createTerminalStreams({ columns: 120, rows: 32 })
+  const instance = render(
+    React.createElement(App, {
+      apiBaseUrl: baseUrl,
+      environment: 'development',
+      clientVersion: 'test',
+      initialSlug: 'hello-world',
+    }),
+    {
+      ...createTuiRenderOptions({ alternateScreen: false }),
+      stdin: terminal.stdin,
+      stdout: terminal.stdout,
+      interactive: true,
+      exitOnCtrlC: false,
+    }
+  )
+  const waitForOutput = async (pattern, timeoutMs = 3000) => {
+    const start = Date.now()
+    while (Date.now() - start < timeoutMs) {
+      if (pattern.test(terminal.output.join(''))) return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      await instance.waitUntilRenderFlush()
+    }
+    throw new Error(`Sortie attendue introuvable : ${pattern}`)
+  }
+
+  try {
+    await waitForOutput(/ÉDITEUR — Hello World/)
+    assert.ok(progressCalls.length >= 1)
+    assert.equal(progressCalls[0], false)
+
+    terminal.stdin.write('\u0005')
+    await waitForOutput(/VALIDÉ AVEC SUCCÈS/)
+    await waitForOutput(/Série : 1 j/)
+
+    assert.match(terminal.output.join(''), /10 pts/)
+    assert.ok(progressCalls.length >= 2)
+    assert.equal(progressCalls.at(-1), true)
+  } finally {
+    instance.unmount()
+    await instance.waitUntilExit()
+    await new Promise((resolve) => server.close(resolve))
+    if (previousConfigHome === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = previousConfigHome
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = previousStateHome
+    await rm(tempHome, { recursive: true, force: true })
+  }
 })
 
 test('the editor refuses bracketed paste without changing the document', async () => {

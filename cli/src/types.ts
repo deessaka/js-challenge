@@ -38,6 +38,15 @@ export interface ChallengeListResponse {
   }
 }
 
+export interface ProgressSummary {
+  total: number
+  completed: number
+  unlocked: number
+  inProgress: number
+  points: number
+  currentStreak: number
+}
+
 export interface Submission {
   id: string
   challengeId: string
