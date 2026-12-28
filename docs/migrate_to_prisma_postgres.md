@@ -116,27 +116,24 @@ Si les versions locales ne sont pas en 17.x, utiliser l’image Docker
    ```
 
    Le dump contient aussi la table `adonis_schema` de Lucid. Après le restore,
-   exécuter tout de même les migrations en connexion directe pour appliquer
-   celles qui manqueraient. En local, depuis la racine du dépôt :
+   il n’est pas nécessaire de lancer les migrations à la main : au premier
+   démarrage sur Render, `bin/bootstrap.js` applique les migrations manquantes
+   et le seed des exercices (idempotent), puis enregistre le marqueur `initial`
+   dans `app_bootstrap_state`. Les démarrages suivants ignorent migrations et
+   seed. Render Free n’a pas de Shell, donc ce bootstrap intégré à
+   `startCommand` est la voie normale.
 
-   ```bash
-   node ace migration:run --force --connection=postgres_migrations
-   ```
-
-   Pour une base Prisma vide (sans dump), créer le schéma et les exercices avec :
+   Pour une base Prisma vide (sans dump), le même bootstrap crée le schéma et
+   les exercices au premier démarrage. Pour préparer ou vérifier la base depuis
+   un poste local, définir `DATABASE_URL` (ou `DIRECT_URL`) dans
+   l’environnement du terminal puis exécuter, depuis la racine du dépôt :
 
    ```bash
    node ace migration:run --force --connection=postgres_migrations
    node ace db:seed --files database/seeders/exercice_seeder.ts --connection=postgres_migrations
    ```
 
-   Dans le Shell Render (application compilée), utiliser plutôt :
-   `cd build && node bin/console.js migration:run --force --connection=postgres_migrations`
-   (et `node bin/console.js db:seed --files database/seeders/exercice_seeder.js --connection=postgres_migrations`).
-
-   Pour que les commandes locales visent Prisma Postgres, définir
-   `DATABASE_URL` dans l’environnement du terminal (ou dans un `.env`
-   temporaire non commité). L’URL directe est dérivée automatiquement.
+   L’URL directe `db.prisma.io` est dérivée automatiquement de `DATABASE_URL`.
 
 ## 3. Configurer Render
 
@@ -161,8 +158,10 @@ indéfiniment.
 ## 4. Redéployer et vérifier
 
 1. Déclencher un déploiement Render.
-2. Vérifier les logs : le serveur doit démarrer directement via
-   `cd build && exec node bin/server.js`, sans exécuter de migration ni de seed.
+2. Vérifier les logs : au premier démarrage, `bin/bootstrap.js` exécute les
+   migrations et le seed des exercices puis pose le marqueur `initial` dans
+   `app_bootstrap_state`. Aux démarrages suivants, il saute migrations et seed
+   et lance directement `node bin/server.js`.
 3. Tester `https://codojo.ekodevs.com/health`, puis une connexion et quelques
    pages de l’application.
 4. Surveiller la consommation d’opérations dans la Console Prisma Postgres.

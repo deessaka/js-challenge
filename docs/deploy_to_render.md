@@ -22,12 +22,10 @@ services:
     name: codojo
     runtime: node
     buildCommand: npm ci --include=dev && npm run build && npx vite build
-    # Render Free: pas de preDeployCommand. Ne jamais lancer migrations ou seed
-    # au démarrage : une base indisponible ferait boucler le serveur.
-    # Migrations/seed manuels depuis le Shell Render (connexion directe) :
-    #   cd build && node bin/console.js migration:run --force --connection=postgres_migrations
-    #   cd build && node bin/console.js db:seed --files database/seeders/exercice_seeder.js --connection=postgres_migrations
-    startCommand: cd build && exec node bin/server.js
+    # Render Free : ni Shell ni preDeployCommand. Le bootstrap exécute les
+    # migrations et le seed uniquement au premier démarrage, puis pose un
+    # marqueur en base pour les ignorer aux démarrages suivants.
+    startCommand: cd build && node bin/bootstrap.js && exec node bin/server.js
     healthCheckPath: /health
     envVars:
       - key: TZ
@@ -98,7 +96,7 @@ Le déploiement de production est déclenché uniquement après un push validé 
 
 Le Web Service Free est adapté à un pilote ou à une staging publique, mais il peut se mettre en veille après une période d’inactivité et le premier accès peut donc être plus lent. Le quota d’heures gratuites doit également être surveillé. Il ne faut pas le présenter comme une disponibilité de production garantie.
 
-Le démarrage ne lance plus ni migration ni seed. Auparavant, un échec de la base (quota Neon dépassé par exemple) empêchait le serveur de démarrer et provoquait une boucle de redémarrage Render. Les migrations et le seed sont désormais appliqués manuellement, avant ou après le déploiement, avec une connexion directe (`--connection=postgres_migrations`). Lorsque Codojo aura une audience stable, passer à une instance payante permettra d’utiliser `preDeployCommand` pour automatiser les migrations sans les mettre dans `startCommand`.
+Render Free ne fournit ni Shell ni `preDeployCommand`. Au premier démarrage, `bin/bootstrap.js` lance donc les migrations et le seed des exercices sur la connexion directe (`--connection=postgres_migrations`), puis enregistre un marqueur dans la table `app_bootstrap_state`. Les démarrages suivants lisent ce marqueur et démarrent directement le serveur, sans relancer migrations ni seed. Le seed des exercices est également idempotent, ce qui couvre un redémarrage interrompu pendant l’initialisation. Les migrations suivantes peuvent être appliquées depuis un poste local avec la chaîne directe (`DATABASE_URL`/`DIRECT_URL`), sans dépendre du Shell Render.
 
 ## Variables runtime obligatoires
 
@@ -212,17 +210,18 @@ Le process sur Render Free suit ces étapes :
 1. Installation des dépendances (incluant dev) : `npm ci --include=dev`
 2. Build de l'application AdonisJS : `npm run build`
 3. Build des assets Vite : `npx vite build`
-4. Démarrage direct du serveur compilé depuis `build/` : `cd build && exec node bin/server.js`
+4. Bootstrap puis démarrage du serveur compilé depuis `build/` : `cd build && node bin/bootstrap.js && exec node bin/server.js`
 
-Les migrations et le seed ne font pas partie du démarrage. Depuis le Shell Render, utiliser la connexion directe :
+Au tout premier démarrage sur une base vide, `bin/bootstrap.js` exécute :
 
 ```bash
-cd build
 node bin/console.js migration:run --force --connection=postgres_migrations
 node bin/console.js db:seed --files database/seeders/exercice_seeder.js --connection=postgres_migrations
 ```
 
-Le seed n’est nécessaire qu’une seule fois sur une base vide, car il est idempotent. Avec `NODE_ENV=production`, le seeder du compte utilisateur de test est automatiquement ignoré : cette commande ne crée donc pas `ekodev_user` en production. Vérifier que `NODE_ENV` est bien défini sur `production` dans les variables d’environnement Render.
+Une fois ces deux commandes réussies, le script insère le marqueur `initial` dans `app_bootstrap_state`. Aux démarrages suivants, il constate la présence du marqueur et ne relance ni migration ni seed. Aucun Shell Render n’est requis : tout se passe dans `startCommand`.
+
+Avec `NODE_ENV=production`, le seeder du compte utilisateur de test est automatiquement ignoré : le bootstrap ne crée donc pas `ekodev_user` en production. Vérifier que `NODE_ENV` est bien défini sur `production` dans les variables d’environnement Render.
 
 Rappel : exécuter les migrations et les seeds sur la connexion `postgres_migrations` (hôte direct `db.prisma.io`), jamais sur la connexion poolée `postgres`. Le pooler en mode transaction ne conserve pas les verrous de session nécessaires aux migrations.
 

@@ -5,12 +5,11 @@ services:
     runtime: node
     # Adonis validates its environment during the build; these placeholders are build-only and are never used at runtime.
     buildCommand: APP_KEY="32chars_dummy_key_for_build_1" GITHUB_CLIENT_ID="dummy" GITHUB_CLIENT_SECRET="dummy" REDIS_HOST="localhost" REDIS_PORT="6379" npm ci --include=dev && npm run build && npx vite build
-    # Render Free does not provide preDeployCommand. Do not run migrations or
-    # seeds at boot: a database outage would crash-loop the server again.
-    # From the Render Shell (direct connection, see docs/deploy_to_render.md):
-    #   cd build && node bin/console.js migration:run --force --connection=postgres_migrations
-    #   cd build && node bin/console.js db:seed --files database/seeders/exercice_seeder.js --connection=postgres_migrations
-    startCommand: cd build && exec node bin/server.js
+    # Render Free does not provide Shell or preDeployCommand. The bootstrap
+    # script runs migrations and the exercise seed only on the first boot, then
+    # records a marker in the database so later boots skip both and start the
+    # server directly (see docs/deploy_to_render.md).
+    startCommand: cd build && node bin/bootstrap.js && exec node bin/server.js
     healthCheckPath: /health
     envVars:
       - key: TZ
