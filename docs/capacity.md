@@ -15,7 +15,7 @@ Cette limite est locale à chaque processus. Si plusieurs instances sont déploy
 | Paramètre                     |               Valeur par défaut | Rôle                                                              |
 | ----------------------------- | ------------------------------: | ----------------------------------------------------------------- |
 | `CODE_EXECUTION_CONCURRENCY`  |                             `2` | Nombre maximal de soumissions/exécutions simultanées par instance |
-| `DB_POOL_MIN`                 |                             `1` | Nombre minimal de connexions PostgreSQL par processus             |
+| `DB_POOL_MIN`                 |                             `0` | Nombre minimal de connexions PostgreSQL par processus             |
 | `DB_POOL_MAX`                 | `10` en production, `1` en test | Nombre maximal de connexions PostgreSQL par processus             |
 | Timeout d’un isolate          |                       `5000 ms` | Durée maximale d’exécution du code utilisateur                    |
 | Mémoire maximale d’un isolate |                        `128 MB` | Limite `isolated-vm` par exécution                                |
