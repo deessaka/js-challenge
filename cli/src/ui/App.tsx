@@ -140,15 +140,17 @@ export const App: React.FC<AppProps> = ({
     setBrowserOpened(openBrowser(`${apiBaseUrl}/profile#api-token`))
   }, [apiBaseUrl, isAuthenticating])
 
+  const appliedInitialSlugRef = useRef<string | null>(null)
   useEffect(() => {
-    if (initialSlug && challenges.length > 0) {
-      const challenge = challenges.find((c) => c.slug === initialSlug)
-      if (challenge) {
-        dispatchTerminalEvent({ type: 'select-exercise', exerciseId: challenge.id })
-        dispatchTerminalEvent({ type: 'select-view', view: 'editor' })
-      }
+    if (!initialSlug || appliedInitialSlugRef.current === initialSlug || challenges.length === 0) {
+      return
     }
-  }, [initialSlug, challenges])
+    const challenge = challenges.find((c) => c.slug === initialSlug)
+    if (!challenge) return
+    appliedInitialSlugRef.current = initialSlug
+    dispatchTerminalEvent({ type: 'select-exercise', exerciseId: challenge.id })
+    dispatchTerminalEvent({ type: 'select-view', view: 'editor' })
+  }, [initialSlug, challenges, dispatchTerminalEvent])
 
   const currentChallenge = getSelectedExercise(terminalState, challenges)
 
@@ -226,16 +228,22 @@ export const App: React.FC<AppProps> = ({
     [api]
   )
 
-  // Sync editor code whenever challenge changes
+  // Sync editor code whenever the selected exercise changes, not when the catalog refreshes.
+  const currentChallengeId = currentChallenge?.id ?? null
+  const currentChallengeSlug = currentChallenge?.slug ?? null
+  const currentChallengeRef = useRef(currentChallenge)
+  currentChallengeRef.current = currentChallenge
   useEffect(() => {
-    if (currentChallenge) {
+    if (currentChallengeId && currentChallengeSlug) {
+      const challenge = currentChallengeRef.current
+      if (!challenge) return
       latestDryRunRef.current.invalidate()
       setEditorFeedback(createEditorFeedbackState())
       setEditorCode('')
       setLoadedExerciseId(null)
       setEditorLoadError(null)
       void exerciseCodeRequestRef.current.load(
-        currentChallenge,
+        challenge,
         prepareChallengeFile,
         (session) => {
           setEditorCode(session.code)
@@ -253,7 +261,7 @@ export const App: React.FC<AppProps> = ({
       setLoadedExerciseId(null)
       setEditorLoadError(null)
     }
-  }, [currentChallenge, prepareChallengeFile])
+  }, [currentChallengeId, currentChallengeSlug, prepareChallengeFile])
 
   const editorIsReady = currentChallenge !== null && loadedExerciseId === currentChallenge.id
 

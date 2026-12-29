@@ -431,6 +431,7 @@ test('the header renders server progress points and streak with a catalog fallba
 
 test('an accepted official submission refreshes server progress in the header', async () => {
   let submitted = false
+  let detailCalls = 0
   const progressCalls = []
   const challenge = {
     ...exercise,
@@ -438,10 +439,8 @@ test('an accepted official submission refreshes server progress in the header', 
     difficultyLabel: 'easy',
     progressStatus: 'available',
   }
-  const requests = []
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1')
-    requests.push(`${request.method} ${url.pathname}`)
     const json = (status, payload) => {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(payload))
@@ -466,6 +465,7 @@ test('an accepted official submission refreshes server progress in the header', 
       })
     }
     if (url.pathname === '/api/v1/challenges/hello-world') {
+      detailCalls += 1
       return json(200, { data: { ...challenge, description: 'Retourner 1.' } })
     }
     if (url.pathname === '/api/v1/progress') {
@@ -559,15 +559,17 @@ test('an accepted official submission refreshes server progress in the header', 
 
     terminal.stdin.write('\u0005')
     await waitForOutput(/VALIDÉ AVEC SUCCÈS/)
+    const outputAtSuccess = terminal.output.join('').length
     await waitForOutput(/Série : 1 j/)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await instance.waitUntilRenderFlush()
 
+    const outputAfterSuccess = terminal.output.join('').slice(outputAtSuccess)
+    assert.doesNotMatch(outputAfterSuccess, /ÉDITEUR — Hello World/)
+    assert.equal(detailCalls, 1)
     assert.match(terminal.output.join(''), /10 pts/)
     assert.ok(progressCalls.length >= 2)
     assert.equal(progressCalls.at(-1), true)
-  } catch (error) {
-    console.error('DIAG_REQUESTS', JSON.stringify(requests))
-    console.error('DIAG_OUTPUT', JSON.stringify(terminal.output.join('').slice(-5000)))
-    throw error
   } finally {
     instance.unmount()
     await instance.waitUntilExit()
