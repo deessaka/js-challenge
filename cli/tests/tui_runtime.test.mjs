@@ -438,8 +438,10 @@ test('an accepted official submission refreshes server progress in the header', 
     difficultyLabel: 'easy',
     progressStatus: 'available',
   }
+  const requests = []
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1')
+    requests.push(`${request.method} ${url.pathname}`)
     const json = (status, payload) => {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(payload))
@@ -562,6 +564,10 @@ test('an accepted official submission refreshes server progress in the header', 
     assert.match(terminal.output.join(''), /10 pts/)
     assert.ok(progressCalls.length >= 2)
     assert.equal(progressCalls.at(-1), true)
+  } catch (error) {
+    console.error('DIAG_REQUESTS', JSON.stringify(requests))
+    console.error('DIAG_OUTPUT', JSON.stringify(terminal.output.join('').slice(-5000)))
+    throw error
   } finally {
     instance.unmount()
     await instance.waitUntilExit()
