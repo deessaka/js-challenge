@@ -527,6 +527,7 @@ test('an accepted official submission refreshes server progress in the header', 
     }),
     {
       ...createTuiRenderOptions({ alternateScreen: false }),
+      kittyKeyboard: { mode: 'disabled' },
       stdin: terminal.stdin,
       stdout: terminal.stdout,
       interactive: true,
@@ -536,7 +537,12 @@ test('an accepted official submission refreshes server progress in the header', 
   const waitForOutput = async (pattern, timeoutMs = 3000) => {
     const start = Date.now()
     while (Date.now() - start < timeoutMs) {
-      if (pattern.test(terminal.output.join(''))) return
+      if (pattern.test(terminal.output.join(''))) {
+        // Let Ink finish committing effects and subscribing input handlers.
+        await instance.waitUntilRenderFlush()
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return
+      }
       await new Promise((resolve) => setTimeout(resolve, 10))
       await instance.waitUntilRenderFlush()
     }
@@ -545,6 +551,7 @@ test('an accepted official submission refreshes server progress in the header', 
 
   try {
     await waitForOutput(/ÉDITEUR — Hello World/)
+    await waitForOutput(/Série : 0 j/)
     assert.ok(progressCalls.length >= 1)
     assert.equal(progressCalls[0], false)
 
@@ -675,6 +682,7 @@ test('the instructions view loads the hint lazily and reuses it while toggling',
     }),
     {
       ...createTuiRenderOptions({ alternateScreen: false }),
+      kittyKeyboard: { mode: 'disabled' },
       stdin: terminal.stdin,
       stdout: terminal.stdout,
       interactive: true,
@@ -684,7 +692,12 @@ test('the instructions view loads the hint lazily and reuses it while toggling',
   const waitForOutput = async (pattern, timeoutMs = 3000) => {
     const start = Date.now()
     while (Date.now() - start < timeoutMs) {
-      if (pattern.test(terminal.output.join(''))) return
+      if (pattern.test(terminal.output.join(''))) {
+        // Let Ink finish committing effects and subscribing input handlers.
+        await instance.waitUntilRenderFlush()
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return
+      }
       await new Promise((resolve) => setTimeout(resolve, 10))
       await instance.waitUntilRenderFlush()
     }
@@ -692,7 +705,7 @@ test('the instructions view loads the hint lazily and reuses it while toggling',
   }
 
   try {
-    await waitForOutput(/CATALOGUE PUBLIC/)
+    await waitForOutput(/Hello World/)
     terminal.stdin.write('\r')
     await waitForOutput(/ÉNONCÉ DE L’EXERCICE/)
     assert.doesNotMatch(terminal.output.join(''), /Pensez à la récursion\./)
