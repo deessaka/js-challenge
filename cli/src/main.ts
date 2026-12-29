@@ -246,6 +246,13 @@ export async function runCli(
         printProgress(progress)
         return 0
       }
+      case 'hint': {
+        requireToken(token)
+        const slug = requireArgument(parsed.positional[0], 'Indiquez le slug de l’exercice.')
+        const challenge = await api.getChallenge(slug)
+        printHint(challenge)
+        return 0
+      }
       case 'start': {
         requireToken(token)
         const slug = requireArgument(parsed.positional[0], 'Indiquez le slug de l’exercice.')
@@ -415,6 +422,16 @@ function printProgress(progress: ProgressSummary): void {
   console.log(`Série actuelle : ${progress.currentStreak} ${dayLabel}`)
 }
 
+function printHint(challenge: Challenge): void {
+  console.log(`${challenge.number}. ${challenge.title}`)
+  const hint = challenge.hint?.trim()
+  if (hint) {
+    console.log(`Indice : ${hint}`)
+  } else {
+    console.log('Aucun indice disponible pour cet exercice.')
+  }
+}
+
 function printChallenge(challenge: Challenge): void {
   console.log(`${challenge.number}. ${challenge.title}`)
   console.log(`Slug : ${challenge.slug}`)
@@ -475,6 +492,7 @@ Usage:
   codojo list                      Liste les exercices disponibles
   codojo next                      Affiche le prochain exercice
   codojo progress                  Affiche la progression, les points et la série
+  codojo hint <slug>               Affiche l'indice de l'exercice
   codojo start <slug>              Ouvre directement l'éditeur sur l'exercice
   codojo submit <slug> [code.js]   Soumet et teste le code
   codojo export <slug>             Imprime le document virtuel de l'exercice
@@ -499,6 +517,7 @@ Vues terminal (codojo / dojo):
   [${shortcutKeys('catalog-move')}]                     Parcourir le catalogue public
   [${shortcutKeys('catalog-search')}]                         Rechercher un exercice
   [${shortcutKeys('catalog-filter')}]                                  Changer le filtre
+  [${shortcutKeys('instructions-hint')}]                                  Afficher ou masquer l'indice dans les consignes
   [${shortcutKeys('editor-save')}]                             Sauvegarder durablement sans soumettre
   [${shortcutKeys('editor-test')}]                             Sauvegarder puis lancer un dry-run dans l'éditeur
   [${shortcutKeys('editor-submit')}]                        Sauvegarder puis soumettre officiellement

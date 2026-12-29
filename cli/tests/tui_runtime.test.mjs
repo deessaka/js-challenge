@@ -567,6 +567,161 @@ test('an accepted official submission refreshes server progress in the header', 
   }
 })
 
+test('challenge details hides the hint until requested and renders its states', () => {
+  const challenge = { ...exercise, hint: 'Indice secret du serveur' }
+  const renderDetails = (props = {}) =>
+    renderToString(React.createElement(ChallengeDetails, { challenge, ...props }), {
+      columns: 120,
+    })
+
+  const hidden = renderDetails()
+  assert.doesNotMatch(hidden, /Indice secret du serveur/)
+  assert.doesNotMatch(hidden, /Indice :/)
+  assert.match(hidden, /\[h\] Indice/)
+
+  const loading = renderDetails({ hintStatus: 'loading' })
+  assert.match(loading, /Chargement de l’indice/)
+
+  const available = renderDetails({
+    hintStatus: 'available',
+    hint: 'Pensez à la récursion.',
+  })
+  assert.match(available, /Indice : Pensez à la récursion\./)
+  assert.doesNotMatch(available, /Indice secret du serveur/)
+
+  const empty = renderDetails({ hintStatus: 'empty' })
+  assert.match(empty, /Aucun indice disponible pour cet exercice\./)
+
+  const error = renderDetails({ hintStatus: 'error', hintError: 'Réseau indisponible.' })
+  assert.match(error, /Impossible de charger l’indice : Réseau indisponible\./)
+})
+
+test('the instructions view loads the hint lazily and reuses it while toggling', async () => {
+  let detailCalls = 0
+  const challenge = {
+    ...exercise,
+    starterCode: 'return 1',
+    hint: null,
+  }
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1')
+    const json = (status, payload) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(payload))
+    }
+    if (url.pathname === '/api/v1/me') {
+      return json(200, {
+        data: {
+          id: 'u1',
+          username: 'ada',
+          email: 'ada@example.test',
+          avatar: null,
+          role: 'user',
+          status: 'active',
+          emailVerifiedAt: null,
+        },
+      })
+    }
+    if (url.pathname === '/api/v1/challenges') {
+      return json(200, {
+        data: [challenge],
+        meta: { total: 1, perPage: 50, currentPage: 1, lastPage: 1 },
+      })
+    }
+    if (url.pathname === '/api/v1/challenges/hello-world') {
+      detailCalls += 1
+      return json(200, {
+        data: {
+          ...challenge,
+          description: 'Retourner 1.',
+          hint: 'Pensez à la récursion.',
+        },
+      })
+    }
+    if (url.pathname === '/api/v1/progress') {
+      return json(200, {
+        data: {
+          total: 1,
+          completed: 0,
+          unlocked: 1,
+          inProgress: 1,
+          points: 0,
+          currentStreak: 0,
+        },
+      })
+    }
+    return json(404, { error: 'Introuvable.' })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const tempHome = await mkdtemp(join(tmpdir(), 'codojo-app-hint-'))
+  const previousConfigHome = process.env.XDG_CONFIG_HOME
+  const previousStateHome = process.env.XDG_STATE_HOME
+  process.env.XDG_CONFIG_HOME = join(tempHome, 'config')
+  process.env.XDG_STATE_HOME = join(tempHome, 'state')
+  await mkdir(join(tempHome, 'config', 'codojo', 'profiles'), { recursive: true })
+  await writeFile(
+    join(tempHome, 'config', 'codojo', 'profiles', 'development.json'),
+    JSON.stringify({ apiBaseUrl: baseUrl, token: 'test-token' }),
+    { mode: 0o600 }
+  )
+
+  const terminal = createTerminalStreams({ columns: 120, rows: 34 })
+  const instance = render(
+    React.createElement(App, {
+      apiBaseUrl: baseUrl,
+      environment: 'development',
+      clientVersion: 'test',
+    }),
+    {
+      ...createTuiRenderOptions({ alternateScreen: false }),
+      stdin: terminal.stdin,
+      stdout: terminal.stdout,
+      interactive: true,
+      exitOnCtrlC: false,
+    }
+  )
+  const waitForOutput = async (pattern, timeoutMs = 3000) => {
+    const start = Date.now()
+    while (Date.now() - start < timeoutMs) {
+      if (pattern.test(terminal.output.join(''))) return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      await instance.waitUntilRenderFlush()
+    }
+    throw new Error(`Sortie attendue introuvable : ${pattern}`)
+  }
+
+  try {
+    await waitForOutput(/CATALOGUE PUBLIC/)
+    terminal.stdin.write('\r')
+    await waitForOutput(/ÉNONCÉ DE L’EXERCICE/)
+    assert.doesNotMatch(terminal.output.join(''), /Pensez à la récursion\./)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await instance.waitUntilRenderFlush()
+    const detailCallsBeforeHint = detailCalls
+
+    terminal.stdin.write('h')
+    await waitForOutput(/Pensez à la récursion\./)
+    assert.equal(detailCalls, detailCallsBeforeHint + 1)
+
+    terminal.stdin.write('h')
+    await instance.waitUntilRenderFlush()
+    terminal.stdin.write('h')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await instance.waitUntilRenderFlush()
+    assert.equal(detailCalls, detailCallsBeforeHint + 1)
+  } finally {
+    instance.unmount()
+    await instance.waitUntilExit()
+    await new Promise((resolve) => server.close(resolve))
+    if (previousConfigHome === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = previousConfigHome
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = previousStateHome
+    await rm(tempHome, { recursive: true, force: true })
+  }
+})
+
 test('the editor refuses bracketed paste without changing the document', async () => {
   const terminal = createTerminalStreams()
   const saved = []

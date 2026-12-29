@@ -37,6 +37,14 @@ test('modifier-aware matching distinguishes search from filtering', () => {
   assert.equal(matchesShortcut('catalog-filter', 'F', {}), false)
 })
 
+test('the hint shortcut is plain h inside the instructions view', () => {
+  assert.equal(TERMINAL_SHORTCUTS['instructions-hint'].keys, 'h')
+  assert.equal(TERMINAL_SHORTCUTS['instructions-hint'].view, 'instructions')
+  assert.equal(matchesShortcut('instructions-hint', 'h', {}), true)
+  assert.equal(matchesShortcut('instructions-hint', 'h', { ctrl: true }), false)
+  assert.equal(matchesShortcut('instructions-hint', 'H', {}), false)
+})
+
 test('shared footer hints render the catalog labels verbatim', () => {
   assert.equal(shortcutHint('editor-save'), '[Ctrl+S] Sauvegarder')
   assert.equal(shortcutHint('editor-test'), '[Ctrl+T] Debug')

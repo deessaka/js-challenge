@@ -82,6 +82,11 @@ export function useTerminalInput({
         return
       }
 
+      if (state.activeView === 'instructions' && matchesShortcut('instructions-hint', input, key)) {
+        dispatch({ type: 'toggle-hint' })
+        return
+      }
+
       if (
         state.activeView === 'tests' &&
         canAdvanceToNextExercise &&
