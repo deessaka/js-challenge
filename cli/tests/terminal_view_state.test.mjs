@@ -162,6 +162,42 @@ test('back navigation follows the terminal view hierarchy', () => {
   assert.equal(state.activeView, 'catalog')
 })
 
+test('hint visibility starts hidden and toggles only in the instructions view', () => {
+  let state = createTerminalViewState(exercises)
+  assert.equal(state.hintVisible, false)
+
+  state = reduceTerminalViewState(state, { type: 'toggle-hint' }, exercises)
+  assert.equal(state.hintVisible, false)
+
+  state = reduceTerminalViewState(state, { type: 'select-view', view: 'instructions' }, exercises)
+  state = reduceTerminalViewState(state, { type: 'toggle-hint' }, exercises)
+  assert.equal(state.hintVisible, true)
+  state = reduceTerminalViewState(state, { type: 'toggle-hint' }, exercises)
+  assert.equal(state.hintVisible, false)
+})
+
+test('changing the selected exercise resets hint visibility', () => {
+  let state = {
+    ...createTerminalViewState(exercises),
+    selectedExerciseId: 'available',
+    activeView: 'instructions',
+  }
+  state = reduceTerminalViewState(state, { type: 'toggle-hint' }, exercises)
+  assert.equal(state.hintVisible, true)
+
+  state = reduceTerminalViewState(state, { type: 'select-next' }, exercises)
+  assert.equal(state.selectedExerciseId, 'completed')
+  assert.equal(state.hintVisible, false)
+
+  state = reduceTerminalViewState(state, { type: 'toggle-hint' }, exercises)
+  state = reduceTerminalViewState(
+    state,
+    { type: 'select-exercise', exerciseId: 'available' },
+    exercises
+  )
+  assert.equal(state.hintVisible, false)
+})
+
 test('getNextExercise walks to the first actionable exercise after the current one', () => {
   const catalog = [
     { id: 'a', number: 1, isUnlocked: true, isCompleted: true },

@@ -9,10 +9,10 @@ import { ConfigStore } from '../config_store.js'
 import { openBrowser } from '../browser.js'
 import { DEFAULT_PRODUCTION_API_URL, type EnvironmentName } from '../environment.js'
 import { EditorPersistence } from '../editor_persistence.js'
-import type { Challenge, Submission, User } from '../types.js'
+import type { Challenge, ProgressSummary, Submission, User } from '../types.js'
 import { Header } from './Header.js'
 import { ChallengeList } from './ChallengeList.js'
-import { ChallengeDetails } from './ChallengeDetails.js'
+import { ChallengeDetails, type HintStatus } from './ChallengeDetails.js'
 import { CodeEditorView } from './CodeEditorView.js'
 import { TestView } from './TestView.js'
 import { HelpView } from './HelpView.js'
@@ -46,6 +46,12 @@ interface EditorSession {
   persistence: EditorPersistence
 }
 
+type HintLoadState =
+  | { status: 'loading' }
+  | { status: 'available'; hint: string }
+  | { status: 'empty' }
+  | { status: 'error'; message: string }
+
 export const App: React.FC<AppProps> = ({
   apiBaseUrl = DEFAULT_PRODUCTION_API_URL,
   environment = 'production',
@@ -61,6 +67,8 @@ export const App: React.FC<AppProps> = ({
 
   const [user, setUser] = useState<User | null>(null)
   const [challenges, setChallenges] = useState<Challenge[]>([])
+  const [progressSummary, setProgressSummary] = useState<ProgressSummary | null>(null)
+  const [hintByExercise, setHintByExercise] = useState<Record<string, HintLoadState>>({})
   const [terminalState, setTerminalState] = useState(() => createTerminalViewState())
 
   const [isAuthenticating, setIsAuthenticating] = useState(false)
@@ -110,8 +118,12 @@ export const App: React.FC<AppProps> = ({
       const me = await client.getMe()
       setUser(me)
 
-      const res = await client.listAllChallenges()
+      const [res, progress] = await Promise.all([
+        client.listAllChallenges(),
+        client.getProgress().catch(() => null),
+      ])
       replaceChallenges(res.data)
+      setProgressSummary(progress)
       setIsAuthenticating(false)
     } catch (err) {
       setIsAuthenticating(true)
@@ -128,17 +140,56 @@ export const App: React.FC<AppProps> = ({
     setBrowserOpened(openBrowser(`${apiBaseUrl}/profile#api-token`))
   }, [apiBaseUrl, isAuthenticating])
 
+  const appliedInitialSlugRef = useRef<string | null>(null)
   useEffect(() => {
-    if (initialSlug && challenges.length > 0) {
-      const challenge = challenges.find((c) => c.slug === initialSlug)
-      if (challenge) {
-        dispatchTerminalEvent({ type: 'select-exercise', exerciseId: challenge.id })
-        dispatchTerminalEvent({ type: 'select-view', view: 'editor' })
-      }
+    if (!initialSlug || appliedInitialSlugRef.current === initialSlug || challenges.length === 0) {
+      return
     }
-  }, [initialSlug, challenges])
+    const challenge = challenges.find((c) => c.slug === initialSlug)
+    if (!challenge) return
+    appliedInitialSlugRef.current = initialSlug
+    dispatchTerminalEvent({ type: 'select-exercise', exerciseId: challenge.id })
+    dispatchTerminalEvent({ type: 'select-view', view: 'editor' })
+  }, [initialSlug, challenges, dispatchTerminalEvent])
 
   const currentChallenge = getSelectedExercise(terminalState, challenges)
+
+  useEffect(() => {
+    if (!terminalState.hintVisible || !currentChallenge) return
+    const exerciseId = currentChallenge.id
+    if (hintByExercise[exerciseId]) return
+
+    setHintByExercise((previous) =>
+      previous[exerciseId] ? previous : { ...previous, [exerciseId]: { status: 'loading' } }
+    )
+    void api
+      .getChallenge(currentChallenge.slug)
+      .then((detail) => {
+        const hint = detail.hint?.trim() ?? ''
+        setHintByExercise((previous) => ({
+          ...previous,
+          [exerciseId]: hint ? { status: 'available', hint } : { status: 'empty' },
+        }))
+      })
+      .catch((error) => {
+        setHintByExercise((previous) => ({
+          ...previous,
+          [exerciseId]: {
+            status: 'error',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        }))
+      })
+  }, [api, currentChallenge, hintByExercise, terminalState.hintVisible])
+
+  const currentHint = currentChallenge ? hintByExercise[currentChallenge.id] : undefined
+  const hintStatus: HintStatus = !terminalState.hintVisible
+    ? 'hidden'
+    : !currentHint || currentHint.status === 'loading'
+      ? 'loading'
+      : currentHint.status
+  const hintText = currentHint?.status === 'available' ? currentHint.hint : null
+  const hintError = currentHint?.status === 'error' ? currentHint.message : null
 
   const officialValidationPassed =
     !isDryRun && submission?.status === 'passed' && submission.accepted === true
@@ -177,16 +228,22 @@ export const App: React.FC<AppProps> = ({
     [api]
   )
 
-  // Sync editor code whenever challenge changes
+  // Sync editor code whenever the selected exercise changes, not when the catalog refreshes.
+  const currentChallengeId = currentChallenge?.id ?? null
+  const currentChallengeSlug = currentChallenge?.slug ?? null
+  const currentChallengeRef = useRef(currentChallenge)
+  currentChallengeRef.current = currentChallenge
   useEffect(() => {
-    if (currentChallenge) {
+    if (currentChallengeId && currentChallengeSlug) {
+      const challenge = currentChallengeRef.current
+      if (!challenge) return
       latestDryRunRef.current.invalidate()
       setEditorFeedback(createEditorFeedbackState())
       setEditorCode('')
       setLoadedExerciseId(null)
       setEditorLoadError(null)
       void exerciseCodeRequestRef.current.load(
-        currentChallenge,
+        challenge,
         prepareChallengeFile,
         (session) => {
           setEditorCode(session.code)
@@ -204,7 +261,7 @@ export const App: React.FC<AppProps> = ({
       setLoadedExerciseId(null)
       setEditorLoadError(null)
     }
-  }, [currentChallenge, prepareChallengeFile])
+  }, [currentChallengeId, currentChallengeSlug, prepareChallengeFile])
 
   const editorIsReady = currentChallenge !== null && loadedExerciseId === currentChallenge.id
 
@@ -323,10 +380,14 @@ export const App: React.FC<AppProps> = ({
         setSubmission(sub)
 
         if (sub.accepted) {
-          const me = await api.getMe()
-          setUser(me)
-          const res = await api.listAllChallenges()
-          replaceChallenges(res.data)
+          const [me, res, progress] = await Promise.all([
+            api.getMe().catch(() => null),
+            api.listAllChallenges().catch(() => null),
+            api.getProgress().catch(() => null),
+          ])
+          if (me) setUser(me)
+          if (res) replaceChallenges(res.data)
+          if (progress) setProgressSummary(progress)
         }
       } catch (err) {
         setTestError(err instanceof Error ? err.message : String(err))
@@ -377,6 +438,7 @@ export const App: React.FC<AppProps> = ({
       <Header
         user={user}
         challenges={challenges}
+        progress={progressSummary}
         activeView={terminalState.activeView}
         environment={environment}
         updateInfo={updateInfo}
@@ -392,7 +454,12 @@ export const App: React.FC<AppProps> = ({
       )}
 
       {terminalState.activeView === 'instructions' && (
-        <ChallengeDetails challenge={currentChallenge} />
+        <ChallengeDetails
+          challenge={currentChallenge}
+          hintStatus={hintStatus}
+          hint={hintText}
+          hintError={hintError}
+        />
       )}
 
       {terminalState.activeView === 'editor' && currentChallenge && editorIsReady && (

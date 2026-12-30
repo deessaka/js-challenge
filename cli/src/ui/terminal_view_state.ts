@@ -11,6 +11,7 @@ export interface TerminalViewState {
   searchQuery: string
   isSearching: boolean
   filterMode: ExerciseFilter
+  hintVisible: boolean
 }
 
 export type TerminalViewEvent =
@@ -23,6 +24,7 @@ export type TerminalViewEvent =
   | { type: 'set-searching'; searching: boolean }
   | { type: 'select-view'; view: TerminalView }
   | { type: 'select-exercise'; exerciseId: string }
+  | { type: 'toggle-hint' }
   | { type: 'goto-next-exercise' }
   | { type: 'back' }
 
@@ -49,14 +51,26 @@ export function getVisibleExercises(
   })
 }
 
+function withSelectedExercise(
+  state: TerminalViewState,
+  selectedExerciseId: string | null
+): TerminalViewState {
+  return {
+    ...state,
+    selectedExerciseId,
+    hintVisible:
+      state.selectedExerciseId === selectedExerciseId ? state.hintVisible : false,
+  }
+}
+
 function reconcileSelection(state: TerminalViewState, exercises: Exercise[]): TerminalViewState {
   const visible = getVisibleExercises(state, exercises)
   const selectionIsVisible = visible.some((exercise) => exercise.id === state.selectedExerciseId)
 
-  return {
-    ...state,
-    selectedExerciseId: selectionIsVisible ? state.selectedExerciseId : (visible[0]?.id ?? null),
-  }
+  return withSelectedExercise(
+    state,
+    selectionIsVisible ? state.selectedExerciseId : (visible[0]?.id ?? null)
+  )
 }
 
 export function createTerminalViewState(exercises: Exercise[] = []): TerminalViewState {
@@ -67,6 +81,7 @@ export function createTerminalViewState(exercises: Exercise[] = []): TerminalVie
     searchQuery: '',
     isSearching: false,
     filterMode: 'all',
+    hintVisible: false,
   }
 }
 
@@ -128,7 +143,7 @@ function selectVisibleOffset(
   const selectedIndex = visible.findIndex((exercise) => exercise.id === state.selectedExerciseId)
   const currentIndex = selectedIndex < 0 ? 0 : selectedIndex
   const nextIndex = Math.min(visible.length - 1, Math.max(0, currentIndex + offset))
-  return { ...state, selectedExerciseId: visible[nextIndex].id }
+  return withSelectedExercise(state, visible[nextIndex].id)
 }
 
 function canOpenView(view: TerminalView, exercise: Exercise | null): boolean {
@@ -172,17 +187,21 @@ export function reduceTerminalViewState(
   }
 
   if (event.type === 'select-exercise') {
-    return { ...state, selectedExerciseId: event.exerciseId }
+    return withSelectedExercise(state, event.exerciseId)
+  }
+
+  if (event.type === 'toggle-hint') {
+    if (state.activeView !== 'instructions' || !state.selectedExerciseId) return state
+    return { ...state, hintVisible: !state.hintVisible }
   }
 
   if (event.type === 'goto-next-exercise') {
     const next = getNextExercise(exercises, state.selectedExerciseId)
     if (!next) {
-      return { ...state, activeView: 'catalog', viewHistory: [] }
+      return { ...withSelectedExercise(state, state.selectedExerciseId), activeView: 'catalog', viewHistory: [] }
     }
     return {
-      ...state,
-      selectedExerciseId: next.id,
+      ...withSelectedExercise(state, next.id),
       activeView: 'instructions',
       viewHistory: [],
     }

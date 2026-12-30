@@ -31,6 +31,8 @@ codojo login --token-stdin        Lit un token fourni par stdin pour les scripts
 codojo logout                    Supprime le token du profil actif
 codojo list                      Liste les exercices disponibles
 codojo next                      Affiche le prochain exercice
+codojo progress                  Affiche la progression, les points et la série
+codojo hint <slug>               Affiche l’indice de l’exercice
 codojo start <slug>              Ouvre directement l’éditeur sur l’exercice
 codojo submit <slug> [code.js]   Soumet et teste le code
 codojo export <slug>             Imprime la solution locale de l’exercice
@@ -112,9 +114,11 @@ CODOJO_ENV=development node cli/dist/main.js --help
 
 ## Interface interactive
 
-Lancez `codojo` ou `dojo` sans argument. La TUI conserve ses cinq vues terminal : catalogue, consignes, éditeur, tests et aide. Les raccourcis principaux sont `Ctrl+1` à `Ctrl+4`, `?`, `/` ou `Ctrl+F` pour rechercher, `f` pour filtrer, `Ctrl+T` pour tester, `Ctrl+S` pour sauvegarder, `Ctrl+Entrée` pour soumettre, `Échap` pour revenir et `Ctrl+Q` ou `Ctrl+C` pour quitter.
+Lancez `codojo` ou `dojo` sans argument. La TUI conserve ses cinq vues terminal : catalogue, consignes, éditeur, tests et aide. Les raccourcis principaux sont `Ctrl+1` à `Ctrl+4`, `?`, `/` ou `Ctrl+F` pour rechercher, `f` pour filtrer, `h` dans les consignes pour afficher ou masquer l’indice, `Ctrl+T` pour tester, `Ctrl+S` pour sauvegarder, `Ctrl+Entrée` pour soumettre, `Échap` pour revenir et `Ctrl+Q` ou `Ctrl+C` pour quitter.
 
-L’en-tête indique uniquement `PRODUCTION`, `DEVELOPMENT` ou `STAGING`, sans afficher le host ou le port. Une URL n’est montrée que lorsqu’elle est explicitement demandée avec `--print-url` ou lorsqu’elle est indispensable après un échec d’ouverture du navigateur.
+Dans la vue Consignes, l’indice reste masqué par défaut. La première pression sur `h` charge le détail de l’exercice à la demande, puis le résultat est réutilisé pour la session ; `codojo hint <slug>` donne le même indice directement depuis la ligne de commande.
+
+L’en-tête indique uniquement `PRODUCTION`, `DEVELOPMENT` ou `STAGING`, sans afficher le host ou le port. Il affiche aussi les points et la série issus de `GET /api/v1/progress` dès leur chargement, et met ces valeurs à jour après une soumission officielle acceptée. Une URL n’est montrée que lorsqu’elle est explicitement demandée avec `--print-url` ou lorsqu’elle est indispensable après un échec d’ouverture du navigateur.
 
 ## Développement et publication
 

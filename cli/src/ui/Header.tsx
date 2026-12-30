@@ -1,6 +1,6 @@
 import React from 'react'
 import { Box, Text, useWindowSize } from 'ink'
-import type { User, Challenge } from '../types.js'
+import type { User, Challenge, ProgressSummary } from '../types.js'
 import { GLOBAL_VIEW_SHORTCUTS, type TerminalView } from './shortcut_catalog.js'
 import { COLORS } from './theme.js'
 import type { EnvironmentName } from '../environment.js'
@@ -9,6 +9,7 @@ import type { UpdateInfo } from '../update_service.js'
 interface HeaderProps {
   user: User | null
   challenges: Challenge[]
+  progress?: ProgressSummary | null
   activeView: TerminalView
   environment: EnvironmentName
   updateInfo?: UpdateInfo | null
@@ -23,14 +24,22 @@ function environmentStatus(environment: EnvironmentName): { label: string; color
 export const Header: React.FC<HeaderProps> = ({
   user,
   challenges,
+  progress,
   activeView,
   environment,
   updateInfo,
 }) => {
   const { columns, rows } = useWindowSize()
-  const total = challenges.length
-  const completed = challenges.filter((c) => c.isCompleted).length
-  const totalPoints = challenges.filter((c) => c.isCompleted).reduce((sum, c) => sum + c.points, 0)
+  const fallbackTotal = challenges.length
+  const fallbackCompleted = challenges.filter((c) => c.isCompleted).length
+  const fallbackPoints = challenges
+    .filter((c) => c.isCompleted)
+    .reduce((sum, c) => sum + c.points, 0)
+  const total = progress?.total ?? fallbackTotal
+  const completed = progress?.completed ?? fallbackCompleted
+  const totalPoints = progress?.points ?? fallbackPoints
+  const streakLabel =
+    progress === undefined || progress === null ? null : `Série : ${progress.currentStreak} j`
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0
   const progressBars = Math.round((percent / 100) * 16)
   const barFilled = '█'.repeat(progressBars)
@@ -53,7 +62,9 @@ export const Header: React.FC<HeaderProps> = ({
           [{activeShortcut?.keys}: {activeShortcut?.label}]
         </Text>
         <Text color={user ? COLORS.success : COLORS.warning}>
-          {user ? `${user.username} · ${totalPoints} pts` : 'Déconnecté'}
+          {user
+            ? `${user.username} · ${totalPoints} pts${streakLabel ? ` · ${streakLabel}` : ''}`
+            : 'Déconnecté'}
         </Text>
         {updateInfo && <Text color={COLORS.warning}> · Mise à jour disponible</Text>}
       </Box>
@@ -85,7 +96,10 @@ export const Header: React.FC<HeaderProps> = ({
               <Text color={COLORS.text} bold>
                 {user.username}
               </Text>
-              <Text color={COLORS.warning}> ({totalPoints} pts)</Text>
+              <Text color={COLORS.warning}>
+                {' '}
+                ({totalPoints} pts{streakLabel ? ` · ${streakLabel}` : ''})
+              </Text>
             </Text>
           ) : (
             <Text color={COLORS.warning}>○ Déconnecté</Text>

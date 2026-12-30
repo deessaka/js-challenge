@@ -4,11 +4,21 @@ import type { Challenge } from '../types.js'
 import { shortcutHints } from './shortcut_catalog.js'
 import { COLORS, sanitizeDescription } from './theme.js'
 
+export type HintStatus = 'hidden' | 'loading' | 'available' | 'empty' | 'error'
+
 interface ChallengeDetailsProps {
   challenge: Challenge | null
+  hintStatus?: HintStatus
+  hint?: string | null
+  hintError?: string | null
 }
 
-export const ChallengeDetails: React.FC<ChallengeDetailsProps> = ({ challenge }) => {
+export const ChallengeDetails: React.FC<ChallengeDetailsProps> = ({
+  challenge,
+  hintStatus = 'hidden',
+  hint = null,
+  hintError = null,
+}) => {
   if (!challenge) {
     return (
       <Box borderStyle="round" borderColor={COLORS.border} padding={1}>
@@ -173,12 +183,29 @@ export const ChallengeDetails: React.FC<ChallengeDetailsProps> = ({ challenge })
         </Box>
       )}
 
-      {/* Hint if present */}
-      {c.hint && (
+      {/* Hint, loaded lazily on demand and hidden by default */}
+      {hintStatus === 'loading' && (
+        <Box borderStyle="single" borderColor={COLORS.warning} paddingX={1} marginBottom={1}>
+          <Text color={COLORS.warning}>💡 Chargement de l’indice…</Text>
+        </Box>
+      )}
+      {hintStatus === 'available' && hint && (
         <Box borderStyle="single" borderColor={COLORS.warning} paddingX={1} marginBottom={1}>
           <Text>
-            <Text color={COLORS.warning}>💡 Astuce: </Text>
-            <Text color={COLORS.textMuted}>{c.hint}</Text>
+            <Text color={COLORS.warning}>💡 Indice : </Text>
+            <Text color={COLORS.textMuted}>{sanitizeDescription(hint)}</Text>
+          </Text>
+        </Box>
+      )}
+      {hintStatus === 'empty' && (
+        <Box borderStyle="single" borderColor={COLORS.border} paddingX={1} marginBottom={1}>
+          <Text color={COLORS.textMuted}>💡 Aucun indice disponible pour cet exercice.</Text>
+        </Box>
+      )}
+      {hintStatus === 'error' && (
+        <Box borderStyle="single" borderColor={COLORS.error} paddingX={1} marginBottom={1}>
+          <Text color={COLORS.error}>
+            Impossible de charger l’indice{hintError ? ` : ${hintError}` : '.'}
           </Text>
         </Box>
       )}
@@ -192,8 +219,8 @@ export const ChallengeDetails: React.FC<ChallengeDetailsProps> = ({ challenge })
       >
         <Text color={c.isUnlocked ? COLORS.textMuted : COLORS.error}>
           {c.isUnlocked
-            ? shortcutHints(['instructions-edit', 'back'])
-            : `🔒 Exercice verrouillé : Édition désactivée │ ${shortcutHints(['back'])}`}
+            ? shortcutHints(['instructions-edit', 'instructions-hint', 'back'])
+            : `🔒 Exercice verrouillé : Édition désactivée │ ${shortcutHints(['instructions-hint', 'back'])}`}
         </Text>
         <Text color={COLORS.textDim}>{c.isUnlocked ? `Fichier: ${c.slug}.js` : 'Bloqué'}</Text>
       </Box>

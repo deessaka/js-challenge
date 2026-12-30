@@ -17,6 +17,7 @@ export type TerminalShortcutId =
   | 'catalog-filter'
   | 'catalog-open'
   | 'instructions-edit'
+  | 'instructions-hint'
   | 'tests-next'
   | 'editor-save'
   | 'editor-test'
@@ -204,6 +205,14 @@ export const TERMINAL_SHORTCUTS: Readonly<Record<TerminalShortcutId, TerminalSho
       'Ouvrir l’éditeur intégré',
       [{ key: 'return' }, { input: 'e', ctrl: false }]
     ),
+    'instructions-hint': shortcut(
+      'instructions-hint',
+      'h',
+      'Indice',
+      'Afficher ou masquer l’indice de l’exercice',
+      [{ input: 'h', ctrl: false }],
+      'instructions'
+    ),
     'tests-next': shortcut(
       'tests-next',
       'Entrée',
@@ -359,6 +368,7 @@ export const HELP_SHORTCUT_GROUPS: readonly {
       'catalog-filter',
       'catalog-open',
       'instructions-edit',
+      'instructions-hint',
     ],
   },
   {
