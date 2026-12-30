@@ -45,8 +45,23 @@ _Avoid_: Action critique, mutation admin.
 
 ## Catalogue pédagogique
 
-**Exercice** : unité d’apprentissage JavaScript composée d’un énoncé, d’un niveau de difficulté et de règles de progression.
+**Exercice** : unité pédagogique composée d’un énoncé, d’un niveau de difficulté et de règles de progression. Un exercice peut proposer une ou plusieurs variantes d’exercice.
 _Avoid_: Challenge dans le code métier, leçon, problème.
+
+**Variante d’exercice** : forme d’un exercice proposée dans un langage ou un dialecte donné, avec ses consignes et son contrat d’évaluation.
+_Avoid_: Version de solution.
+
+**Dialecte SQL** : variante du langage SQL dont la syntaxe ou le comportement dépend du moteur de base de données. T-SQL est le dialecte de SQL Server.
+_Avoid_: SQL générique lorsqu’une syntaxe propre à un moteur est requise.
+
+**Mode requête** : mode d’exercice où la réponse est une requête SQL et où le résultat produit détermine sa conformité.
+_Avoid_: Comparaison du texte SQL.
+
+**Mode script** : mode d’exercice où la réponse est un script SQL et où les changements d’état obtenus déterminent sa conformité.
+_Avoid_: Exécution sur une base persistante.
+
+**Laboratoire DBA** : activité pédagogique qui porte sur le fonctionnement ou l’observation d’un serveur de base de données, parfois au moyen de plusieurs sessions.
+_Avoid_: Exercice de requête simple.
 
 **Exercice brouillon** : exercice en préparation, invisible pour les apprenants et non pris en compte dans le parcours public.
 _Avoid_: Draft dans les libellés utilisateur.
@@ -65,14 +80,14 @@ _Avoid_: Dépendance technique, parent.
 
 Lorsqu’aucun prérequis explicite n’est défini, l’exercice publié précédent par numéro est le prérequis implicite. Le premier exercice publié est toujours accessible.
 
-**Contrat d’exercice** : description structurée et versionnée de l’interface, du comportement, des exemples et des cas limites qui définit ce qu’une solution doit respecter.
+**Contrat d’exercice** : description structurée et versionnée des entrées, du comportement, des résultats attendus et des cas limites qui définit ce qu’une solution doit respecter. Selon le mode, il peut décrire le comportement d’une fonction, un résultat de requête, un état de base de données ou des observations de laboratoire.
 _Avoid_: Script de test saisi par un administrateur.
 
 **Version de contrat** : état brouillon, publié ou archivé d’un contrat d’exercice. Une seule version publiée définit l’évaluation active d’un exercice.
 
 **Évaluateur** : composant autorisé qui transforme un contrat d’exercice en vérification d’une solution. Un évaluateur complexe est versionné dans le dépôt et sélectionnable, mais son code n’est pas éditable depuis le portail Web.
 
-**Test d’exercice** : cas d’exécution dérivé d’une version de contrat publiée. Les anciens tests versionnés dans Git restent une compatibilité de migration jusqu’à la conversion de leur exercice.
+**Test d’exercice** : cas de vérification dérivé d’une version de contrat publiée. Il peut vérifier une valeur de retour, un résultat de requête, un état de base de données ou une observation de laboratoire. Les anciens tests versionnés dans Git restent une compatibilité de migration jusqu’à la conversion de leur exercice.
 _Avoid_: Test admin, script libre.
 
 ## Progression et administration
